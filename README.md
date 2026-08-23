@@ -426,6 +426,23 @@ This guard does not impose a total marker-count limit. Applications accepting
 untrusted input should still bound marker counts, boxes per variant, coordinate
 ranges, and box extents according to their latency and memory budgets.
 
+## Performance
+
+The synthetic benchmark measures complete deterministic layout passes at
+1,000, 10,000, and 50,000 markers. It reports median, p95, range,
+microseconds per marker, output cardinality, and the engine's own collision
+check count:
+
+```sh
+npm run benchmark -- --json
+```
+
+Results include input normalization, ordering, variant construction, density
+selection, collision checks, diagnostics, and serializable state creation.
+They exclude projection, text measurement, rendering, and worker transfer.
+Treat a recorded run as comparative evidence for its Node.js version and
+platform, not as a cross-device frame-time guarantee.
+
 ## Geometry helpers
 
 The `stable-marker-layout/geometry` export provides:
@@ -460,8 +477,9 @@ npm run check
 ```
 
 The quality gate runs syntax checks, TypeScript consumer checks, behavioral
-tests with coverage, an executable example, package metadata validation, type
-package validation, and a packed-tarball installation smoke test.
+tests with coverage, a bounded benchmark smoke test, an executable example,
+package metadata validation, type package validation, and a packed-tarball
+installation smoke test.
 
 Run the synthetic 1,000/10,000/50,000-marker benchmark separately:
 
