@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 
@@ -22,12 +23,13 @@ const optionValue = (name) => {
   );
 };
 
+const smoke = process.argv.includes("--smoke");
 const sizes = parsePositiveIntegers(
   optionValue("sizes"),
-  [1_000, 10_000, 50_000],
+  smoke ? [100] : [1_000, 10_000, 50_000],
 );
-const runs = Number(optionValue("runs") ?? 9);
-const warmupRuns = Number(optionValue("warmup") ?? 2);
+const runs = Number(optionValue("runs") ?? (smoke ? 1 : 9));
+const warmupRuns = Number(optionValue("warmup") ?? (smoke ? 0 : 2));
 const json = process.argv.includes("--json");
 
 if (!Number.isInteger(runs) || runs < 1) {
@@ -94,21 +96,29 @@ for (const size of sizes) {
     samples.push(performance.now() - startedAt);
   }
   samples.sort((a, b) => a - b);
+  assert.equal(lastResult.visible.length + lastResult.hidden.length, size);
+  const medianMs = percentile(samples, 0.5);
   results.push({
     markers: size,
     runs,
-    medianMs: Number(percentile(samples, 0.5).toFixed(3)),
+    medianMs: Number(medianMs.toFixed(3)),
     p95Ms: Number(percentile(samples, 0.95).toFixed(3)),
     minMs: Number(samples[0].toFixed(3)),
     maxMs: Number(samples.at(-1).toFixed(3)),
+    microsecondsPerMarker: Number(((medianMs * 1_000) / size).toFixed(3)),
     visible: lastResult.visible.length,
     hidden: lastResult.hidden.length,
+    collisionChecks: lastResult.diagnostics.collisionChecks,
   });
 }
 
+if (smoke) assert.ok(results[0].maxMs < 10_000);
+
 const output = {
+  mode: smoke ? "smoke" : "default",
   node: process.version,
   platform: `${process.platform}-${process.arch}`,
+  warmupRuns,
   results,
 };
 

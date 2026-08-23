@@ -33,6 +33,7 @@
   ],
   "scripts": {
     "benchmark": "node benchmark/layout.mjs",
+    "benchmark:smoke": "node benchmark/layout.mjs --smoke --json",
     "test": "node --test",
     "coverage": "node --experimental-test-coverage --test",
     "lint": "node --check src/*.js test/*.js scripts/*.mjs examples/*.mjs benchmark/*.mjs",
@@ -41,7 +42,7 @@
     "package:lint": "publint",
     "package:types": "node scripts/check-package-types.mjs",
     "package:smoke": "node scripts/verify-package.mjs",
-    "check": "npm run lint && npm run typecheck && npm run coverage && npm run example && npm run package:lint && npm run package:types && npm run package:smoke",
+    "check": "npm run lint && npm run typecheck && npm run coverage && npm run benchmark:smoke && npm run example && npm run package:lint && npm run package:types && npm run package:smoke",
     "prepublishOnly": "npm run check"
   },
   "keywords": [

@@ -7,6 +7,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Include a bounded performance smoke test in the package quality gate.
+- Report per-marker cost and collision-check counts from the scaling benchmark.
+
 ## [0.1.0] - 2026-07-31
 
 ### Added
