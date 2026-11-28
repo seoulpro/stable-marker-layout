@@ -106,7 +106,7 @@ const resolveLabelBox = (markerBox, label, placement) => {
   );
 };
 
-export const createPointVariants = (point, placements) => {
+export function* iteratePointVariants(point, placements, preferredKey) {
   if (!point || typeof point !== "object") {
     throw new TypeError("point must be an object");
   }
@@ -122,7 +122,7 @@ export const createPointVariants = (point, placements) => {
   }
 
   const seenPlacements = new Set();
-  return requestedPlacements.map((placement, index) => {
+  for (const [index, placement] of requestedPlacements.entries()) {
     if (!VALID_PLACEMENTS.has(placement)) {
       throw new RangeError(`unsupported placement at index ${index}: ${placement}`);
     }
@@ -130,21 +130,25 @@ export const createPointVariants = (point, placements) => {
       throw new TypeError(`duplicate placement at index ${index}: ${placement}`);
     }
     seenPlacements.add(placement);
-    if (placement === "marker-only") {
-      return {
-        key: "marker-only",
-        boxes: [{ ...markerBox }],
-      };
-    }
-    if (!point.label) {
+    if (placement !== "marker-only" && !point.label) {
       throw new TypeError(`point.label is required for the ${placement} placement`);
     }
-    return {
-      key: `label-${placement}`,
-      boxes: [
-        { ...markerBox },
-        resolveLabelBox(markerBox, point.label, placement),
-      ],
-    };
-  });
-};
+  }
+
+  const preferred = preferredKey === "marker-only" ? preferredKey : preferredKey?.startsWith("label-") ? preferredKey.slice(6) : undefined;
+  const ordered = seenPlacements.has(preferred)
+    ? [preferred, ...requestedPlacements.filter((placement) => placement !== preferred)]
+    : requestedPlacements;
+  for (const placement of ordered) {
+    if (placement === "marker-only") {
+      yield { key: "marker-only", boxes: [{ ...markerBox }] };
+    } else {
+      yield {
+        key: `label-${placement}`,
+        boxes: [{ ...markerBox }, resolveLabelBox(markerBox, point.label, placement)],
+      };
+    }
+  }
+}
+
+export const createPointVariants = (point, placements) => [...iteratePointVariants(point, placements)];

@@ -42,3 +42,9 @@ export function createPointVariants(
   point: PointVariantInput,
   placements?: readonly LabelPlacement[],
 ): LayoutVariant[];
+
+export function iteratePointVariants(
+  point: PointVariantInput,
+  placements?: readonly LabelPlacement[],
+  preferredKey?: string,
+): IterableIterator<LayoutVariant>;

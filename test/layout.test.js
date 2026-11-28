@@ -312,3 +312,19 @@ test("layout rejects duplicate ids and invalid configuration", () => {
     /positive safe integer/,
   );
 });
+
+test("retained spacing uses live positions and resets on an epoch change", () => {
+  const options = { collisionPadding: 7, retainedCollisionPadding: 2, density: false };
+  const frame = (x, epoch = 1) => ({
+    viewport, epoch, markers: [
+      { id: "a", x: 50, y: 30, width: 10, height: 10, priority: 1 },
+      { id: "b", x, y: 30, width: 10, height: 10 },
+    ],
+  });
+  const initial = layoutMarkers(frame(80), options);
+  const retained = updateMarkerLayout(initial.state, frame(67), options);
+  assert.equal(retained.visible.length, 2);
+  assert.equal(updateMarkerLayout(retained.state, frame(62), options).visible.length, 1);
+  assert.equal(updateMarkerLayout(retained.state, frame(67, 2), options).visible.length, 1);
+  assert.throws(() => layoutMarkers(frame(80), { retainedCollisionPadding: 2 }), /retainedCollisionPadding/);
+});

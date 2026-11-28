@@ -67,6 +67,7 @@ export interface DensityPolicy {
 
 export interface LayoutOptions {
   density?: false | DensityPolicy;
+  retainedCollisionPadding?: number;
   collisionPadding?: number;
   viewportPadding?: number;
   boxIndexCellSize?: number;
