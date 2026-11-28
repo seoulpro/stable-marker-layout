@@ -110,3 +110,16 @@ test("point variants reject unsupported or incomplete placement input", () => {
     /finite non-empty geometry/,
   );
 });
+
+test("a preferred icon can be consumed before measuring fallback labels", async () => {
+  const { iteratePointVariants } = await import("../src/index.js");
+  let reads = 0;
+  const variants = iteratePointVariants({
+    marker: { width: 10, height: 10 },
+    label: { get width() { reads++; return 16; }, height: 10 },
+  }, ["left", "marker-only", "right"], "marker-only");
+  assert.equal(variants.next().value.key, "marker-only");
+  assert.equal(reads, 0);
+  assert.equal(variants.next().value.key, "label-left");
+  assert.ok(reads > 0);
+});

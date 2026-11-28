@@ -21,6 +21,15 @@ SDK, coordinate reference system, DOM, Canvas, SVG, WebGL, or React.
 - serializable state suitable for worker messages and persistence
 - zero runtime dependencies
 
+Set `collisionPadding` for newly visible markers and optionally provide a
+smaller `retainedCollisionPadding` for markers visible in the previous frame
+of the same epoch. For example, 7 and 2 CSS pixels let an existing marker
+stay visible through small zoom reversals. Per-marker padding remains additive.
+Each update uses the current projected anchors. Built-in label placements try
+the previous visible variant first and compute later boxes only if needed.
+`iteratePointVariants(point, placements?, preferredKey?)` exposes the same
+lazy geometry for adapters.
+
 ## Install
 
 ```sh

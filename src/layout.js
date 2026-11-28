@@ -4,7 +4,7 @@ import {
   expandBox,
   unionBoxes,
 } from "./geometry.js";
-import { createPointVariants } from "./variants.js";
+import { iteratePointVariants } from "./variants.js";
 
 const HIDDEN_REASONS = [
   "outside-viewport",
@@ -233,13 +233,13 @@ const translateBox = (box, x, y) => ({
   bottom: box.bottom + y,
 });
 
-const materializeVariants = (marker) => {
+function* localVariants(marker, preferredKey) {
   if (Array.isArray(marker.variants)) {
     if (marker.variants.length === 0) {
       throw new TypeError(`marker ${String(marker.id)} has no variants`);
     }
     const keys = new Set();
-    return marker.variants.map((variant, index) => {
+    for (const [index, variant] of marker.variants.entries()) {
       if (
         !variant ||
         typeof variant !== "object" ||
@@ -259,13 +259,13 @@ const materializeVariants = (marker) => {
         );
       }
       keys.add(variant.key);
-      return {
-        key: variant.key,
-        boxes: variant.boxes.map((box) =>
-          translateBox(box, marker.x, marker.y),
-        ),
-      };
-    });
+    }
+    const preferred = marker.variants.find((variant) => variant.key === preferredKey);
+    if (preferred) yield preferred;
+    for (const variant of marker.variants) {
+      if (variant !== preferred) yield variant;
+    }
+    return;
   }
 
   const markerDimensions =
@@ -277,21 +277,17 @@ const materializeVariants = (marker) => {
           anchor: marker.anchor,
         }
       : null);
-  if (!markerDimensions) return [];
+  if (!markerDimensions) return;
 
-  return createPointVariants(
+  yield* iteratePointVariants(
     {
       marker: markerDimensions,
       label: marker.label,
     },
     marker.placements,
-  ).map((variant) => ({
-    key: variant.key,
-    boxes: variant.boxes.map((box) =>
-      translateBox(box, marker.x, marker.y),
-    ),
-  }));
-};
+    preferredKey,
+  );
+}
 
 const normalizeObstacles = (obstacles) => {
   if (obstacles === undefined) return [];
@@ -478,6 +474,11 @@ const runLayout = (previousState, frame, options = {}) => {
   if (collisionPadding < 0) {
     throw new RangeError("collisionPadding must be greater than or equal to zero");
   }
+  const retainedPadding = options.retainedCollisionPadding ?? collisionPadding;
+  assertFiniteNumber(retainedPadding, "retainedCollisionPadding");
+  if (retainedPadding < 0 || retainedPadding > collisionPadding) {
+    throw new RangeError("retainedCollisionPadding must be between zero and collisionPadding");
+  }
   const boxIndexCellSize = options.boxIndexCellSize ?? density.cellSize;
   assertFiniteNumber(boxIndexCellSize, "boxIndexCellSize");
   if (boxIndexCellSize <= 0) {
@@ -527,7 +528,7 @@ const runLayout = (previousState, frame, options = {}) => {
       retained,
       previous: previousEntry,
       previousRank: previousEntry?.rank ?? Infinity,
-      collisionPadding: collisionPadding + markerCollisionPadding,
+      collisionPadding: (retained ? retainedPadding : collisionPadding) + markerCollisionPadding,
       hash: hashString(`${seed}|${String(epoch)}|${idKey}`),
     };
   });
@@ -595,74 +596,31 @@ const runLayout = (previousState, frame, options = {}) => {
       continue;
     }
 
-    let variants = materializeVariants(entry.marker);
-    variants = variants.filter((variant) => {
-      const union = unionBoxes(variant.boxes);
-      return union && boxesIntersect(union, viewport.box);
-    });
-    if (variants.length === 0) {
-      hide(entry, "no-valid-variant");
-      continue;
-    }
-
-    if (entry.previous) {
-      const previousIndex = variants.findIndex(
-        (variant) => variant.key === entry.previous.variantKey,
-      );
-      if (previousIndex > 0) {
-        variants = [
-          variants[previousIndex],
-          ...variants.slice(0, previousIndex),
-          ...variants.slice(previousIndex + 1),
-        ];
-      }
-    }
-
     let selected = null;
     let firstBlockedBy;
-    if (entry.pinned) {
-      for (const variant of variants) {
-        const collisions = variantCollisions(
-          variant,
-          boxIndex,
-          entry.collisionPadding,
-          diagnosticsWork,
-        );
-        const obstacleCollision = collisions.find(
-          (owner) => owner.kind === "obstacle",
-        );
-        if (obstacleCollision) {
-          firstBlockedBy ??= publicOwner(obstacleCollision);
-          continue;
-        }
-        selected = variant;
-        for (const collision of collisions) {
-          if (collision.kind !== "marker") continue;
-          warnings.push({
-            code: "pinned-overlap",
-            ids: [collision.id, entry.id],
-          });
-        }
-        break;
+    let inViewport = false;
+    for (const local of localVariants(entry.marker, entry.previous?.variantKey)) {
+      const boxes = local.boxes.map((box) => translateBox(box, entry.x, entry.y));
+      if (!boxesIntersect(unionBoxes(boxes), viewport.box)) continue;
+      inViewport = true;
+      const variant = { key: local.key, boxes };
+      const collisions = variantCollisions(variant, boxIndex, entry.collisionPadding, diagnosticsWork);
+      const blocker = entry.pinned
+        ? collisions.find((owner) => owner.kind === "obstacle")
+        : collisions[0];
+      if (blocker) {
+        firstBlockedBy ??= publicOwner(blocker);
+        continue;
       }
-    } else {
-      for (const variant of variants) {
-        const collisions = variantCollisions(
-          variant,
-          boxIndex,
-          entry.collisionPadding,
-          diagnosticsWork,
-        );
-        if (collisions.length === 0) {
-          selected = variant;
-          break;
-        }
-        firstBlockedBy ??= publicOwner(collisions[0]);
+      selected = variant;
+      for (const collision of collisions) {
+        warnings.push({ code: "pinned-overlap", ids: [collision.id, entry.id] });
       }
+      break;
     }
 
     if (!selected) {
-      hide(entry, "collision", firstBlockedBy);
+      hide(entry, inViewport ? "collision" : "no-valid-variant", firstBlockedBy);
       continue;
     }
 
